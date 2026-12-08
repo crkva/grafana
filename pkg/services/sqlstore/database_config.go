@@ -103,6 +103,19 @@ func (dbCfg *DatabaseConfig) readConfig(cfg *setting.Cfg) error {
 		dbCfg.Pwd = sec.Key("password").String()
 	}
 
+	// dsn_params lets driver options (e.g. MySQL interpolateParams) be set
+	// without switching to the url form, which needs the password in the URL.
+	dsnParams, err := url.ParseQuery(sec.Key("dsn_params").String())
+	if err != nil {
+		return fmt.Errorf("parsing dsn_params: %w", err)
+	}
+	if len(dsnParams) > 0 && dbCfg.UrlQueryParams == nil {
+		dbCfg.UrlQueryParams = map[string][]string{}
+	}
+	for k, vs := range dsnParams {
+		dbCfg.UrlQueryParams[k] = append(dbCfg.UrlQueryParams[k], vs...)
+	}
+
 	dbCfg.MaxOpenConn = sec.Key("max_open_conn").MustInt(0)
 	dbCfg.MaxIdleConn = sec.Key("max_idle_conn").MustInt(2)
 	dbCfg.ConnMaxLifetime = sec.Key("conn_max_lifetime").MustInt(14400)

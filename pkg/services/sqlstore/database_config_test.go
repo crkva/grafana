@@ -2,6 +2,7 @@ package sqlstore
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"testing"
 
@@ -21,6 +22,7 @@ type databaseConfigTest struct {
 	dbURL      string
 	dbUser     string
 	dbPwd      string
+	dsnParams  string
 	expConnStr string
 	features   featuremgmt.FeatureToggles
 	err        error
@@ -92,6 +94,33 @@ var databaseConfigTestCases = []databaseConfigTest{
 		expConnStr: "user='' host=::1 port=5432 dbname=test_db sslmode='' sslcert='' sslkey='' sslrootcert=''",
 	},
 	{
+		name:       "MySQL with dsn_params",
+		dbType:     "mysql",
+		dbHost:     "1.2.3.4:5678",
+		dsnParams:  "interpolateParams=true",
+		expConnStr: ":@tcp(1.2.3.4:5678)/test_db?collation=utf8mb4_unicode_ci&allowNativePasswords=true&clientFoundRows=true&parseTime=true&sql_mode=ANSI_QUOTES&interpolateParams=true",
+	},
+	{
+		name:       "MySQL URL with dsn_params",
+		dbURL:      "mysql://grafana:secret@1.2.3.4:5678/test_db",
+		dsnParams:  "interpolateParams=true",
+		expConnStr: "grafana:secret@tcp(1.2.3.4:5678)/test_db?collation=utf8mb4_unicode_ci&allowNativePasswords=true&clientFoundRows=true&parseTime=true&sql_mode=ANSI_QUOTES&interpolateParams=true",
+	},
+	{
+		name:       "Postgres with dsn_params",
+		dbType:     "postgres",
+		dbHost:     "1.2.3.4:5678",
+		dsnParams:  "binary_parameters=yes",
+		expConnStr: "user='' host=1.2.3.4 port=5678 dbname=test_db sslmode='' sslcert='' sslkey='' sslrootcert='' binary_parameters=yes",
+	},
+	{
+		name:      "Invalid dsn_params",
+		dbType:    "mysql",
+		dbHost:    "1.2.3.4:5678",
+		dsnParams: "interpolateParams=%zz",
+		err:       fmt.Errorf("parsing dsn_params: %w", url.EscapeError("%zz")),
+	},
+	{
 		name:  "Invalid database URL",
 		dbURL: "://invalid.com/",
 		err:   &url.Error{Op: "parse", URL: "://invalid.com/", Err: errors.New("missing protocol scheme")},
@@ -135,6 +164,8 @@ func makeDatabaseTestConfig(t *testing.T, tc databaseConfigTest) *setting.Cfg {
 	_, err = sec.NewKey("name", "test_db")
 	require.NoError(t, err)
 	_, err = sec.NewKey("password", tc.dbPwd)
+	require.NoError(t, err)
+	_, err = sec.NewKey("dsn_params", tc.dsnParams)
 	require.NoError(t, err)
 
 	return cfg
