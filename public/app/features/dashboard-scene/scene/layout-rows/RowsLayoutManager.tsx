@@ -489,7 +489,7 @@ export class RowsLayoutManager
 
     const perform = () => {
       if (!rowsAfterRemoval.length) {
-        parent.switchLayout(AutoGridLayoutManager.createEmpty());
+        parent.switchLayout(AutoGridLayoutManager.createEmpty(), true);
       } else {
         this.setState({ rows: rowsAfterRemoval });
       }
@@ -498,7 +498,7 @@ export class RowsLayoutManager
     const thisLayout = this;
     const undo = () => {
       if (!rowsAfterRemoval.length) {
-        parent.switchLayout(thisLayout);
+        parent.switchLayout(thisLayout, true);
       } else {
         this.setState({ rows: rowsBeforeRemoval });
       }

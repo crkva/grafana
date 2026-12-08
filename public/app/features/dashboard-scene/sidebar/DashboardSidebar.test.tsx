@@ -627,6 +627,102 @@ describe('DashboardSidebar', () => {
     expect(cloned.state.undoStack).toHaveLength(0);
   });
 
+  describe('ungrouping rows', () => {
+    testWithFlags({ dashboardNewLayouts: true });
+
+    it.each(['dashboard', 'tab'])('undoes ungrouping as one action in a %s', (scope) => {
+      const grid = (...panelKeys: string[]) =>
+        new AutoGridLayoutManager({
+          layout: new AutoGridLayout({
+            children: panelKeys.map((key) => new AutoGridItem({ body: new VizPanel({ key, pluginId: 'text' }) })),
+          }),
+        });
+      const rows = new RowsLayoutManager({
+        rows: [
+          new RowItem({ title: 'Row A', layout: grid('panel-1', 'panel-2') }),
+          new RowItem({ title: 'Row B', layout: grid('panel-3') }),
+          new RowItem({ title: 'Row C', layout: grid('panel-4'), repeatByVariable: 'server' }),
+        ],
+      });
+      const tab = scope === 'tab' ? new TabItem({ title: 'Overview', layout: rows }) : undefined;
+      const dashboard = new DashboardScene({
+        title: 'Dashboard',
+        isEditing: true,
+        mode: 'edit',
+        body: tab ? new TabsLayoutManager({ tabs: [tab] }) : rows,
+      });
+      dashboard.activateSidebar();
+      const sidebar = dashboard.state.sidebar;
+      const parent = tab ?? dashboard;
+      const originalLayout = rows.serialize();
+
+      edit({
+        source: dashboard,
+        meta: { actionId: 'dashboard.changeTitle' },
+        perform: () => dashboard.setState({ title: 'Renamed dashboard' }),
+        undo: () => dashboard.setState({ title: 'Dashboard' }),
+      });
+      rows.ungroupRows();
+      expect(parent.getLayout()).toBeInstanceOf(AutoGridLayoutManager);
+
+      sidebar.undoAction();
+      expect(parent.getLayout().serialize()).toEqual(originalLayout);
+      sidebar.undoAction();
+      expect(parent.getLayout().serialize()).toEqual(originalLayout);
+      expect(dashboard.state.title).toBe('Dashboard');
+
+      sidebar.redoAction();
+      expect(dashboard.state.title).toBe('Renamed dashboard');
+      sidebar.redoAction();
+      expect(parent.getLayout()).toBeInstanceOf(AutoGridLayoutManager);
+      expect(
+        parent
+          .getLayout()
+          .getVizPanels()
+          .map((panel) => panel.state.key)
+      ).toEqual(['panel-1', 'panel-2', 'panel-3', 'panel-4']);
+    });
+  });
+
+  describe('removing the last row or tab', () => {
+    testWithFlags({ dashboardNewLayouts: true });
+
+    it.each(['row', 'tab'])('undoes deleting the last %s as one action', (kind) => {
+      const layout =
+        kind === 'row'
+          ? new RowsLayoutManager({ rows: [new RowItem({ title: 'Row A' })] })
+          : new TabsLayoutManager({ tabs: [new TabItem({ title: 'Tab A' })] });
+      const dashboard = new DashboardScene({ title: 'Dashboard', isEditing: true, mode: 'edit', body: layout });
+      dashboard.activateSidebar();
+      const sidebar = dashboard.state.sidebar;
+
+      if (layout instanceof RowsLayoutManager) {
+        layout.removeRow(layout.state.rows[0]);
+      } else {
+        layout.removeTab(layout.state.tabs[0]);
+      }
+      expect(dashboard.state.body).toBeInstanceOf(AutoGridLayoutManager);
+      expect(sidebar.state.undoStack.map((action) => action.meta.actionId)).toEqual([`${kind}.remove`]);
+
+      edit({
+        source: dashboard,
+        meta: { actionId: 'dashboard.changeTitle' },
+        perform: () => dashboard.setState({ title: 'Renamed dashboard' }),
+        undo: () => dashboard.setState({ title: 'Dashboard' }),
+      });
+
+      sidebar.undoAction();
+      sidebar.undoAction();
+      expect(dashboard.state.body).toBe(layout);
+      expect(sidebar.state.undoStack).toHaveLength(0);
+      expect(sidebar.state.redoStack).toHaveLength(2);
+
+      sidebar.redoAction();
+      expect(dashboard.state.body).toBeInstanceOf(AutoGridLayoutManager);
+      expect(sidebar.state.undoStack.map((action) => action.meta.actionId)).toEqual([`${kind}.remove`]);
+    });
+  });
+
   describe('history tracking', () => {
     beforeEach(() => jest.mocked(reportInteraction).mockClear());
 

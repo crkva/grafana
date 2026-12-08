@@ -556,7 +556,7 @@ export class TabsLayoutManager
 
     const perform = () => {
       if (!tabsAfterRemoval.length) {
-        parent.switchLayout(AutoGridLayoutManager.createEmpty());
+        parent.switchLayout(AutoGridLayoutManager.createEmpty(), true);
       } else {
         const newCurrentTabIndex = tabIndex > 0 ? tabIndex - 1 : 0;
         this.setState({
@@ -569,7 +569,7 @@ export class TabsLayoutManager
     const thisLayout = this;
     const undo = () => {
       if (!tabsAfterRemoval.length) {
-        parent.switchLayout(thisLayout);
+        parent.switchLayout(thisLayout, true);
       } else {
         this.setState({
           tabs: tabsBeforeRemoval,
